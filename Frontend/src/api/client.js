@@ -131,14 +131,13 @@ export const adminDlqApi = {
   replay: (id) =>
     api.post(`/api/admin/dlq/${id}/replay`).then(r => r.data),
 };
-
-// ── Agent & Telemetry API (Port 8083) ───────────────────────────
+// ── Agent & Telemetry API (via Gateway) ─────────────────────────
 export const agentApi = {
   testAi: (prompt) =>
-    api.get('/test/ai', { params: { prompt } }).then(r => r.data),
+    api.get('/api/agent/test/ai', { params: { prompt } }).then(r => r.data),
 
   getMetrics: (serviceName) =>
-    api.get('/test/metrics', { params: { serviceName } }).then(r => r.data),
+    api.get('/api/agent/test/metrics', { params: { serviceName } }).then(r => r.data),
 };
 
 export default api;

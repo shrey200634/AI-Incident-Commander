@@ -58,6 +58,11 @@ spring:
               predicates:
                 - Path=/api/agent/**
 
+            - id: query-service-admin
+              uri: http://query-service:8082
+              predicates:
+                - Path=/api/admin/**
+
 management:
   endpoint:
     health:

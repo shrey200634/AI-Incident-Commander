@@ -13,7 +13,7 @@ public class MetricsTestController {
 
     private final  MetricsClient metricsClient ;
 
-    @GetMapping("/test/metrics")
+    @GetMapping("/api/agent/test/metrics")
     public MetricSnapshot getMetrics(@RequestParam(defaultValue = "FoodRush-Orders") String serviceName ){
         return metricsClient.fetchMetrics(serviceName);
     }

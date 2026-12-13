@@ -13,7 +13,7 @@ public class AiTestController {
 
     private final AiService service ;
 
-    @GetMapping("/test/ai")
+    @GetMapping("/api/agent/test/ai")
     public  String testAi(@RequestParam(defaultValue = "say hellow in one sentence ") String prompt ){
         return service.call(prompt);
     }
