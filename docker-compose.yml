@@ -6,8 +6,6 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
-    ports:
-      - "${MYSQL_PORT}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
 
@@ -15,8 +13,6 @@ services:
     image: redis:7-alpine
     container_name: aic-redis
     restart: unless-stopped
-    ports:
-      - "${REDIS_PORT}:6379"
 
   zookeeper:
     image: confluentinc/cp-zookeeper:7.6.0
@@ -30,8 +26,6 @@ services:
     container_name: aic-kafka
     depends_on:
       - zookeeper
-    ports:
-      - "${KAFKA_PORT}:9092"
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
@@ -56,8 +50,6 @@ services:
         condition: service_started
       command-service:
         condition: service_healthy
-    ports:
-      - "18082:8082"
     environment:
       JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
       DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}
@@ -76,8 +68,6 @@ services:
       - mysql
       - redis
       - kafka
-    ports:
-      - "18081:8081"
     environment:
       JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
       DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}
@@ -105,8 +95,6 @@ services:
         condition: service_started
       command-service:
         condition: service_healthy
-    ports:
-      - "18084:8084"
     environment:
       JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
       DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}
@@ -129,8 +117,6 @@ services:
         condition: service_started
       command-service:
         condition: service_healthy
-    ports:
-      - "18083:8083"
     environment:
       JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
       REDIS_HOST: redis
