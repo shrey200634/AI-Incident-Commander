@@ -42,7 +42,6 @@ export default function IncidentDetailPage({ wsSubscribe, refreshActiveCount }) 
 
   // Approval & Rejection modals
   const [approvalModalAction, setApprovalModalAction] = useState(null);
-  const [approvedByInput, setApprovedByInput] = useState('OpsEngineer');
 
   const [rejectModalAction, setRejectModalAction] = useState(null);
   const [rejectReasonInput, setRejectReasonInput] = useState('Requires further metrics evaluation');
@@ -118,7 +117,7 @@ export default function IncidentDetailPage({ wsSubscribe, refreshActiveCount }) 
 
   const handleApprove = (actionId) => {
     executeActionCall(actionId, () =>
-      commandApi.approveAction(id, actionId, approvedByInput || 'OpsCommander')
+      commandApi.approveAction(id, actionId)
     );
   };
 
@@ -506,16 +505,9 @@ export default function IncidentDetailPage({ wsSubscribe, refreshActiveCount }) 
               <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '14px' }}>
                 Action: <strong style={{ color: 'var(--accent)' }}>{approvalModalAction.actionType}</strong>
               </p>
-              <div className="form-group">
-                <label className="form-label">Approving Commander ID / Name</label>
-                <input
-                  className="form-input"
-                  type="text"
-                  value={approvedByInput}
-                  onChange={(e) => setApprovedByInput(e.target.value)}
-                  autoFocus
-                />
-              </div>
+              <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                This approval will be recorded under your login.
+              </p>
             </div>
             <div className="modal-footer">
               <button className="btn btn-ghost" onClick={() => setApprovalModalAction(null)}>

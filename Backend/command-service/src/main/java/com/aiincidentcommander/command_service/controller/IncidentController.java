@@ -90,7 +90,7 @@ public class IncidentController {
             @PathVariable("id") Long id,
             @PathVariable("actionId") Long actionId,
             @RequestHeader(value = "X-Idempotency-Key", required = false) String idempotencyKey,
-            @Valid @RequestBody ApproveActionRequest request) throws  Exception{
+            @RequestHeader("X-Auth-User") String approvedBy) throws  Exception{
 
         if (idempotencyKey != null){
             var cached = idempotencyService.get(idempotencyKey);
@@ -99,8 +99,7 @@ public class IncidentController {
                 return ResponseEntity.ok(response);
             }
         }
-        RemediationActionResponse response = service.approveAction(id, actionId, request);
-
+        RemediationActionResponse response = service.approveAction(id, actionId, approvedBy);
         if (idempotencyKey != null) {
             idempotencyService.store(idempotencyKey, objectMapper.writeValueAsString(response));
         }
