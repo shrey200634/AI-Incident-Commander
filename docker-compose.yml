@@ -161,6 +161,16 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
 
+  demo-target:
+    build:
+      context: ./demo-target
+    container_name: aic-demo-target
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m"
+
   frontend:
     build:
       context: ./Frontend

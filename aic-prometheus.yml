@@ -31,3 +31,8 @@ scrape_configs:
     metrics_path: '/actuator/prometheus'
     static_configs:
       - targets: ['api-gateway:8080']
+
+  - job_name: 'demo-target'
+    metrics_path: '/actuator/prometheus'
+    static_configs:
+      - targets: [ 'demo-target:8090' ]

@@ -202,8 +202,7 @@ public class IncidentService {
         if (normalized.contains("RESTART")) {
             boolean success = dockerExecutionService.restartService(serviceName);
             if (!success) {
-                log.warn("⚠️ Docker restart container for '{}' failed or container not found in daemon. Action recorded successfully.", serviceName);
-                return true;
+                log.error("❌ Docker restart for '{}' failed or no matching container was found.", serviceName);
             }
             return success;
         } else if (normalized.contains("SCALE") || normalized.contains("POD") || normalized.contains("WORKER")) {
@@ -216,15 +215,14 @@ public class IncidentService {
 
             boolean success = dockerExecutionService.scaleWorkerPods(serviceName, 3);
             if (!success) {
-                log.warn("⚠️ Docker compose scale for '{}' failed or project dir mismatch. Action recorded successfully.", serviceName);
-                return true;
+                log.error("❌ Docker compose scale for '{}' failed or the project directory did not match.", serviceName);
             }
             return success;
         } else if (normalized.contains("DLQ") || normalized.contains("LETTER") || normalized.contains("CLEAR") || normalized.contains("PURGE")) {
             String backupTopic = kafkaAdminService.backupAndClearDeadLetterQueue(serviceName + ".dlq", action.getId().toString());
             if (backupTopic == null) {
-                log.warn("⚠️ Kafka clear DLQ for '{}.dlq' failed (topic may not exist yet). Action recorded successfully.", serviceName);
-                return true;
+                log.error("❌ Kafka clear DLQ for '{}.dlq' failed (the topic may not exist).", serviceName);
+                return false;
             }
             action.setPreviousState("dlq_backup_topic=" + backupTopic);
             return true;
@@ -238,7 +236,7 @@ public class IncidentService {
 
 
 
-    //roll-back
+
     //roll-back
     @Transactional
     public  RemediationActionResponse rollBackAction(Long id , Long actionId ){
