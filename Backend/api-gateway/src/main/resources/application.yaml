@@ -10,7 +10,7 @@ app:
           - "ADMIN"
 
 jwt:
-  secret: ${JWT_SECRET:this-is-a-dev-only-secret-change-me-please-32chars-min}
+  secret: ${JWT_SECRET}
   expiration-ms: 3600000   # 1 hour
 
 rate-limit:
