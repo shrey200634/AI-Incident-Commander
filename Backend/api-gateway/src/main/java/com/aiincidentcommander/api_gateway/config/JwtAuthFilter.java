@@ -37,11 +37,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             log.trace("No Bearer header found for request path: {}", request.getRequestURI());
-            filterChain.doFilter(request, response);
+            filterChain.doFilter(new AuthHeaderRequest(request, null), response); // CHANGED
             return;
         }
 
         String token = authHeader.substring(7);
+        String authenticatedUser = null; // CHANGED (new line)
 
         try {
             String username = service.extractUsername(token);
@@ -57,6 +58,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                             );
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authToken);
+                    authenticatedUser = username; // CHANGED (new line)
 
                     log.info("Successfully authenticated user: {}", username);
                 } else {
@@ -67,6 +69,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             log.error("JWT authentication error: {}", ex.getMessage(), ex);
         }
 
-        filterChain.doFilter(request, response);
+        filterChain.doFilter(new AuthHeaderRequest(request, authenticatedUser), response); // CHANGED
     }
 }

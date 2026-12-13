@@ -128,8 +128,8 @@ public class IncidentService {
     //approve action
 
     @Transactional
-    public RemediationActionResponse approveAction(Long id , Long actionId , ApproveActionRequest request){
-        Incident incident =findIncidentOrThrow(id);
+    public RemediationActionResponse approveAction(Long id , Long actionId , String approvedBy){
+        Incident incident = findIncidentOrThrow(id);
         RemediationAction action = findActionOrThrow(actionId);
 
         if (action.getStatus() == ActionStatus.APPROVED) {
@@ -141,12 +141,12 @@ public class IncidentService {
             throw new InvalidStateTransitionException(action.getStatus().name() , ActionStatus.APPROVED.name());
         }
         action.setStatus(ActionStatus.APPROVED);
-        action.setApprovedBy(request.getApprovedBy());
+        action.setApprovedBy(approvedBy);
         actionRepository.save(action);
 
         transitionStatus(incident , IncidentStatus.WAITING_APPROVAL);
         log.info("Action approved: incidentId={}, actionId={}, approvedBy={}",
-                id, actionId, request.getApprovedBy());
+                id, actionId, approvedBy);
 
         publishEvent(KafkaTopicConfig.TOPIC_ACTION_APPROVED , id , toResponseRemediation(action,incident.getServiceName()));
         return toResponseRemediation(action,incident.getServiceName());
