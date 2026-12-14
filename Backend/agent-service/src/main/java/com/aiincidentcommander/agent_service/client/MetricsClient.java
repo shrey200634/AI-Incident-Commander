@@ -136,5 +136,14 @@ public class MetricsClient {
                 .stale(true)
                 .build();
     }
+
+    /** Runs one Prometheus query and returns its single value, or null when there is no data or the query fails. */
+    public Double querySingleValue(String promQL) {
+        try {
+            return queryPrometheusScalar(promQL);
+        } catch (Exception e) {
+            return null;
+        }
+    }
 }
 
