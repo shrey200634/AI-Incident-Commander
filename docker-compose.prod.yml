@@ -1,0 +1,238 @@
+# Server version of the stack.
+# Differences from docker-compose.yml (the laptop version):
+#   - services run from images already built and stored in ECR (no "build:")
+#   - only the website (port 80) and Grafana (port 3001) are published
+#   - no link to the DistributedJobForge project
+# Needs two extra variables besides the secrets in .env:
+#   ECR = address of your image registry, TAG = which version to run
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: aic-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  redis:
+    image: redis:7-alpine
+    container_name: aic-redis
+    restart: unless-stopped
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: aic-zookeeper
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: aic-kafka
+    restart: unless-stopped
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+
+  query-service:
+    image: ${ECR}/aic-query-service:${TAG}
+    container_name: aic-query-service
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_started
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
+      command-service:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+
+  command-service:
+    image: ${ECR}/aic-command-service:${TAG}
+    container_name: aic-command-service
+    restart: unless-stopped
+    depends_on:
+      - mysql
+      - redis
+      - kafka
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      DOCKER_HOST: unix:///var/run/docker.sock
+      DOCKER_COMPOSE_DIR: /workspace
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - .:/workspace
+
+  notification-service:
+    image: ${ECR}/aic-notification-service:${TAG}
+    container_name: aic-notification-service
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_started
+      kafka:
+        condition: service_started
+      command-service:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_PASSWORD: ${MAIL_PASSWORD}
+      ALERT_EMAIL: ${ALERT_EMAIL}
+
+  agent-service:
+    image: ${ECR}/aic-agent-service:${TAG}
+    container_name: aic-agent-service
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
+      command-service:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GROQ_API_KEY: ${GROQ_API_KEY}
+      COMMAND_SERVICE_URL: http://command-service:8081
+      PROMETHEUS_URL: http://aic-prometheus:9090
+      MONITORED_SERVICES: demo-target
+      ANOMALY_LATENCY_THRESHOLD_MS: 500
+
+  demo-target:
+    image: ${ECR}/aic-demo-target:${TAG}
+    container_name: aic-demo-target
+    restart: unless-stopped
+    # 127.0.0.1 means: reachable only from the server itself, not from the internet.
+    ports:
+      - "127.0.0.1:8090:8090"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx192m"
+
+  api-gateway:
+    image: ${ECR}/aic-api-gateway:${TAG}
+    container_name: aic-api-gateway
+    restart: unless-stopped
+    depends_on:
+      command-service:
+        condition: service_healthy
+      query-service:
+        condition: service_healthy
+      agent-service:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx384m"
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+
+  frontend:
+    image: ${ECR}/aic-frontend:${TAG}
+    container_name: aic-frontend
+    restart: unless-stopped
+    depends_on:
+      - api-gateway
+      - query-service
+      - command-service
+    ports:
+      - "80:80"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.108.0
+    container_name: aic-otel-collector
+    restart: unless-stopped
+    command: [ "--config=/etc/otel-collector-config.yaml" ]
+    volumes:
+      - ./otel-collector-config.yml:/etc/otel-collector-config.yaml
+    depends_on:
+      - tempo
+      - loki
+
+  tempo:
+    image: grafana/tempo:2.5.0
+    container_name: aic-tempo
+    restart: unless-stopped
+    command: [ "-config.file=/etc/tempo.yaml" ]
+    volumes:
+      - ./tempo.yml:/etc/tempo.yaml
+      - tempo_data:/var/tempo
+
+  loki:
+    image: grafana/loki:3.1.0
+    container_name: aic-loki
+    restart: unless-stopped
+    command: [ "-config.file=/etc/loki/loki-config.yaml" ]
+    volumes:
+      - ./loki-config.yml:/etc/loki/loki-config.yaml
+      - loki_data:/loki
+
+  aic-prometheus:
+    image: prom/prometheus:v2.51.0
+    container_name: aic-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--web.enable-remote-write-receiver"
+      - "--enable-feature=exemplar-storage"
+    volumes:
+      - ./aic-prometheus.yml:/etc/prometheus/prometheus.yml
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: aic-grafana
+    restart: unless-stopped
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: "Admin"
+      GF_FEATURE_TOGGLES_ENABLE: "traceqlEditor"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning
+      - grafana_data:/var/lib/grafana
+    # The AWS firewall will allow this port from your own IP address only.
+    ports:
+      - "3001:3000"
+    depends_on:
+      - aic-prometheus
+      - tempo
+      - loki
+
+volumes:
+  mysql_data:
+  tempo_data:
+  loki_data:
+  grafana_data:
