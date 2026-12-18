@@ -24,6 +24,7 @@ jobs:
     name: Build ${{ matrix.name }}
     runs-on: ubuntu-latest
     strategy:
+      max-parallel: 2
       fail-fast: false
       matrix:
         include:
