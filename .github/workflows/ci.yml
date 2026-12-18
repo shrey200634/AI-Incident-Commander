@@ -1,0 +1,86 @@
+# Runs on every pull request into main.
+# Nothing is deployed here - this only answers "is this change safe to merge?"
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:        # lets you run it by hand from the Actions tab
+
+jobs:
+  backend:
+    name: Test ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false      # if one service fails, still test the rest
+      matrix:
+        include:
+          - { name: api-gateway,          path: Backend/api-gateway }
+          - { name: command-service,      path: Backend/command-service }
+          - { name: query-service,        path: Backend/query-service }
+          - { name: agent-service,        path: Backend/agent-service }
+          - { name: notification-service, path: Backend/notification-service }
+          - { name: demo-target,          path: demo-target }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run tests
+        working-directory: ${{ matrix.path }}
+        run: |
+          chmod +x gradlew
+          ./gradlew test --no-daemon
+
+      - name: Keep the test report
+        if: always()        # upload it even when the tests failed - that is when you need it
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report-${{ matrix.name }}
+          path: ${{ matrix.path }}/build/reports/tests/test
+          if-no-files-found: ignore
+
+  frontend:
+    name: Build frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: Frontend
+        run: npm ci
+
+      - name: Lint
+        working-directory: Frontend
+        run: npm run lint
+
+      - name: Build
+        working-directory: Frontend
+        run: npm run build
+
+  secrets-scan:
+    name: Scan for leaked secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0    # gitleaks needs the full history, not just the latest commit
+
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
