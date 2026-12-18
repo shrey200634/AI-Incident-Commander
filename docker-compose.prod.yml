@@ -151,6 +151,8 @@ services:
     image: ${ECR}/aic-api-gateway:${TAG}
     container_name: aic-api-gateway
     restart: unless-stopped
+    ports:
+      - "18080:8080"
     depends_on:
       command-service:
         condition: service_healthy
