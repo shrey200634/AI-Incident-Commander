@@ -1,0 +1,147 @@
+# Runs on every push to main (so, on every merged pull request).
+# Builds the images, uploads them to ECR, then tells the server to deploy.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag to deploy (leave empty to build from this commit)"
+        required: false
+
+permissions:
+  id-token: write     # required: lets the job ask GitHub for an OIDC token
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+  BUCKET: aic-deploy-060622564630
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: api-gateway,          path: Backend/api-gateway,          gradle: true }
+          - { name: command-service,      path: Backend/command-service,      gradle: true }
+          - { name: query-service,        path: Backend/query-service,        gradle: true }
+          - { name: agent-service,        path: Backend/agent-service,        gradle: true }
+          - { name: notification-service, path: Backend/notification-service, gradle: true }
+          - { name: demo-target,          path: demo-target,                  gradle: true }
+          - { name: frontend,             path: Frontend,                     gradle: false }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        if: matrix.gradle
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        if: matrix.gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the jar
+        if: matrix.gradle
+        working-directory: ${{ matrix.path }}
+        run: |
+          chmod +x gradlew
+          ./gradlew bootJar -x test --no-daemon
+
+      - name: Get AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the image
+        run: |
+          IMAGE="${{ steps.ecr.outputs.registry }}/aic-${{ matrix.name }}:${GITHUB_SHA::7}"
+          echo "Building $IMAGE"
+          docker build -t "$IMAGE" "${{ matrix.path }}"
+          docker push "$IMAGE"
+
+  deploy:
+    name: Deploy to production
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production     # this is what makes the run wait for your approval
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Upload the server config files
+        run: |
+          aws s3 cp docker-compose.prod.yml s3://${BUCKET}/config/
+          aws s3 cp aic-prometheus.yml      s3://${BUCKET}/config/
+          aws s3 cp otel-collector-config.yml s3://${BUCKET}/config/
+          aws s3 cp tempo.yml               s3://${BUCKET}/config/
+          aws s3 cp loki-config.yml         s3://${BUCKET}/config/
+          aws s3 sync grafana s3://${BUCKET}/config/grafana
+
+      - name: Tell the server to deploy
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then TAG="${GITHUB_SHA::7}"; fi
+          echo "Deploying version $TAG"
+
+          CMD_ID=$(aws ssm send-command \
+            --instance-ids "${{ vars.INSTANCE_ID }}" \
+            --document-name AWS-RunShellScript \
+            --comment "Deploy $TAG from GitHub Actions" \
+            --parameters commands="sudo -u ssm-user /opt/aic/deploy.sh $TAG" \
+            --query Command.CommandId --output text) || {
+              echo "::error::Could not reach the server. Is the EC2 instance running?"
+              exit 1
+            }
+
+          echo "Command id: $CMD_ID"
+          for i in $(seq 1 60); do
+            sleep 10
+            STATUS=$(aws ssm get-command-invocation \
+              --command-id "$CMD_ID" --instance-id "${{ vars.INSTANCE_ID }}" \
+              --query Status --output text 2>/dev/null || echo Pending)
+            echo "  status: $STATUS"
+            case "$STATUS" in
+              Pending|InProgress|Delayed) ;;
+              *) break ;;
+            esac
+          done
+
+          echo "---------- server output ----------"
+          aws ssm get-command-invocation --command-id "$CMD_ID" \
+            --instance-id "${{ vars.INSTANCE_ID }}" \
+            --query StandardOutputContent --output text
+          echo "---------- server errors ----------"
+          aws ssm get-command-invocation --command-id "$CMD_ID" \
+            --instance-id "${{ vars.INSTANCE_ID }}" \
+            --query StandardErrorContent --output text
+
+          [ "$STATUS" = "Success" ] || { echo "::error::Deploy failed on the server"; exit 1; }
+
+      - name: Check the site is answering
+        run: |
+          for i in $(seq 1 20); do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" "${{ vars.APP_URL }}" || echo 000)
+            echo "  attempt $i: HTTP $CODE"
+            if [ "$CODE" = "200" ]; then echo "Site is up."; exit 0; fi
+            sleep 15
+          done
+          echo "::error::Site did not return 200 after deploying"
+          exit 1
