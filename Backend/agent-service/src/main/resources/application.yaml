@@ -1,6 +1,10 @@
 server:
   port: 8083
 
+springdoc:
+  api-docs:
+    path: /docs/agent
+
 spring:
   config:
     import: optional:file:.env[.properties]
