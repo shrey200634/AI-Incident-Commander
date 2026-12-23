@@ -32,7 +32,7 @@ dependencies {
 	testAnnotationProcessor 'org.projectlombok:lombok'
 	implementation 'io.micrometer:micrometer-registry-prometheus'
 	implementation 'org.springframework.boot:spring-boot-starter-opentelemetry'
-	implementation 'io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0:latest.release'
+	implementation 'io.opentelemetry.instrumentation:opentelemetry-logback-appender-1.0:2.29.0-alpha'
 	implementation 'io.opentelemetry:opentelemetry-api-incubator:1.62.0-alpha'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
