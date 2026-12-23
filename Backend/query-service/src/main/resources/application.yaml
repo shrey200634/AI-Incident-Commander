@@ -1,6 +1,10 @@
 server:
   port: 8082
 
+springdoc:
+  api-docs:
+    path: /docs/query
+
 spring:
   config:
     import: optional:file:.env[.properties]
